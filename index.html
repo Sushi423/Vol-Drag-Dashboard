@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Volatility Drag & Kelly Criterion</title>
+<meta name="description" content="An interactive explorer showing why simple averages overstate what investors actually earn — and how Kelly's Criterion helps size bets to maximise geometric growth.">
+<meta property="og:title" content="Volatility Drag & Kelly Criterion">
+<meta property="og:description" content="An interactive explorer showing why simple averages overstate what investors actually earn — and how Kelly's Criterion helps size bets to maximise geometric growth.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Volatility Drag & Kelly Criterion">
+<meta name="twitter:description" content="An interactive explorer showing why simple averages overstate what investors actually earn — and how Kelly's Criterion helps size bets to maximise geometric growth.">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f7f5f0;
+    --surface: #ffffff;
+    --surface2: #f0ede6;
+    --border: rgba(0,0,0,0.08);
+    --text: #1a1814;
+    --text2: #6b6760;
+    --text3: #9b9890;
+    --blue: #2b5cc5;
+    --blue-light: #e8edf9;
+    --red: #c23b22;
+    --red-light: #faece8;
+    --green: #1a7a4a;
+    --green-light: #e6f4ed;
+    --amber: #9a5c0a;
+    --amber-light: #fdf3e3;
+    --radius: 10px;
+    --radius-lg: 16px;
+  }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 2rem 1.5rem 4rem;
+  }
+
+  .page {
+    max-width: 860px;
+    margin: 0 auto;
+  }
+
+  header {
+    margin-bottom: 2.5rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  header h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(1.8rem, 4vw, 2.6rem);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    margin-bottom: 0.5rem;
+  }
+
+  header p {
+    font-size: 0.95rem;
+    color: var(--text2);
+    font-weight: 300;
+    line-height: 1.6;
+  }
+
+  .controls-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 1.25rem;
+  }
+
+  .ctrl {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+  }
+
+  .ctrl label {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 8px;
+  }
+
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ctrl-row input[type=range] {
+    flex: 1;
+    -webkit-appearance: none;
+    height: 3px;
+    background: var(--surface2);
+    border-radius: 2px;
+    outline: none;
+  }
+
+  .ctrl-row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--text);
+    cursor: pointer;
+    border: 2px solid var(--bg);
+    box-shadow: 0 0 0 1px var(--text);
+  }
+
+  .ctrl-val {
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    font-weight: 500;
+    min-width: 54px;
+    text-align: right;
+    color: var(--text);
+  }
+
+  .ctrl.full { grid-column: span 2; }
+
+  .kelly-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px;
+    margin-bottom: 1.25rem;
+  }
+
+  .kelly-card-title {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 14px;
+  }
+
+  .kelly-rows { display: flex; flex-direction: column; gap: 8px; }
+
+  .kelly-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .kelly-row-label {
+    font-size: 13.5px;
+    color: var(--text2);
+  }
+
+  .kelly-row-val {
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .divider { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    gap: 10px;
+    margin-bottom: 1.5rem;
+  }
+
+  .metric {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+
+  .metric-label {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 6px;
+    line-height: 1.4;
+  }
+
+  .metric-val {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  .warn {
+    border-left: 3px solid var(--amber);
+    background: var(--amber-light);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--amber);
+    margin-bottom: 1.25rem;
+    display: none;
+    line-height: 1.5;
+  }
+
+  .chart-section { margin-bottom: 1.75rem; }
+
+  .chart-title {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 8px;
+  }
+
+  .chart-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 16px;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 12px;
+    font-size: 12px;
+    color: var(--text2);
+  }
+
+  .leg { display: flex; align-items: center; gap: 6px; }
+  .leg-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  .chart-note {
+    font-size: 12px;
+    color: var(--text3);
+    margin-bottom: 8px;
+    line-height: 1.5;
+  }
+
+  canvas { display: block; }
+
+  footer {
+    margin-top: 3rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text3);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  @media (max-width: 540px) {
+    .controls-grid { grid-template-columns: 1fr; }
+    .ctrl.full { grid-column: span 1; }
+    .metrics { grid-template-columns: 1fr; }
+    footer { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <h1>Volatility Drag &amp;<br><em>Kelly Criterion</em></h1>
+    <p>Why simple averages overstate what investors actually earn — and how to size bets to maximise geometric growth.</p>
+  </header>
+
+  <div class="controls-grid">
+    <div class="ctrl">
+      <label>Bad year loss</label>
+      <div class="ctrl-row">
+        <input type="range" min="5" max="60" step="1" value="30" id="sl-down">
+        <span class="ctrl-val" id="val-down">−30%</span>
+      </div>
+    </div>
+    <div class="ctrl">
+      <label>Good year gain</label>
+      <div class="ctrl-row">
+        <input type="range" min="5" max="80" step="1" value="40" id="sl-up">
+        <span class="ctrl-val" id="val-up">+40%</span>
+      </div>
+    </div>
+    <div class="ctrl">
+      <label>Chance of a good year</label>
+      <div class="ctrl-row">
+        <input type="range" min="10" max="90" step="1" value="50" id="sl-prob">
+        <span class="ctrl-val" id="val-prob">50%</span>
+      </div>
+    </div>
+    <div class="ctrl">
+      <label>Bet size (% of portfolio)</label>
+      <div class="ctrl-row">
+        <input type="range" min="0" max="200" step="1" value="100" id="sl-f">
+        <span class="ctrl-val" id="val-f">100%</span>
+      </div>
+    </div>
+    <div class="ctrl full">
+      <label>Number of years</label>
+      <div class="ctrl-row">
+        <input type="range" min="1" max="40" step="1" value="10" id="sl-years">
+        <span class="ctrl-val" id="val-years">10</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="kelly-card">
+    <div class="kelly-card-title">Key metrics</div>
+    <div class="kelly-rows">
+      <div class="kelly-row">
+        <span class="kelly-row-label">Kelly optimal fraction</span>
+        <span class="kelly-row-val" id="k-fraction" style="color:var(--green);">—</span>
+      </div>
+      <div class="kelly-row">
+        <span class="kelly-row-label">Simple avg return at your bet size</span>
+        <span class="kelly-row-val" id="k-arith" style="color:var(--blue);">—</span>
+      </div>
+      <div class="kelly-row">
+        <span class="kelly-row-label">Geometric return (what you actually earn)</span>
+        <span class="kelly-row-val" id="k-geo" style="color:var(--red);">—</span>
+      </div>
+      <hr class="divider">
+      <div class="kelly-row">
+        <span class="kelly-row-label">Vol drag at your bet size</span>
+        <span class="kelly-row-val" id="k-drag" style="color:var(--amber);">—</span>
+      </div>
+      <div class="kelly-row">
+        <span class="kelly-row-label">Vol drag at Kelly optimal</span>
+        <span class="kelly-row-val" id="k-drag-kelly" style="color:var(--green);">—</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="warn-box" class="warn"></div>
+
+  <div class="metrics">
+    <div class="metric">
+      <div class="metric-label">Simple avg path — $1,000 grows to</div>
+      <div class="metric-val" id="m-ens" style="color:var(--blue);">—</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Your actual result at bet size</div>
+      <div class="metric-val" id="m-you" style="color:var(--red);">—</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Kelly-optimal result</div>
+      <div class="metric-val" id="m-kelly" style="color:var(--green);">—</div>
+    </div>
+  </div>
+
+  <div class="chart-section">
+    <div class="chart-title">Terminal portfolio value — $1,000 start</div>
+    <div class="chart-wrap">
+      <div class="legend">
+        <span class="leg"><span class="leg-dot" style="background:#2b5cc5;"></span>Simple avg path</span>
+        <span class="leg"><span class="leg-dot" style="background:#c23b22;"></span>Your bet size</span>
+        <span class="leg"><span class="leg-dot" style="background:#1a7a4a;"></span>Kelly optimal</span>
+      </div>
+      <div style="position:relative; width:100%; height:280px;">
+        <canvas id="chart1"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="chart-section">
+    <div class="chart-title">Geometric growth rate vs bet size</div>
+    <div class="chart-note">Kelly is the peak. Over-betting past Kelly destroys geometric returns even as simple average keeps rising.</div>
+    <div class="chart-wrap">
+      <div style="position:relative; width:100%; height:200px;">
+        <canvas id="chart2"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="chart-section">
+    <div class="chart-title">Single-year outcome distribution</div>
+    <div class="chart-note">Each year resolves to one of two outcomes. The simple average treats these as offsetting; compounding does not.</div>
+    <div class="chart-wrap">
+      <div style="position:relative; width:100%; height:110px;">
+        <canvas id="chart3"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Volatility Drag &amp; Kelly Criterion Explorer</span>
+    <span>Adjust sliders to explore — all calculations update live</span>
+  </footer>
+
+</div>
+
+<script>
+let chart1, chart2, chart3;
+
+function fmt$(v) {
+  if (v >= 1e6)  return '$' + (v/1e6).toFixed(2) + 'M';
+  if (v >= 1000) return '$' + (v/1000).toFixed(1) + 'k';
+  return '$' + v.toFixed(0);
+}
+
+function geoFactorAt(f, pUp, up, pDown, down) {
+  const wu = 1 + f * up;
+  const wd = 1 - f * down;
+  if (wu <= 0 || wd <= 0) return 0;
+  return Math.pow(wu, pUp) * Math.pow(wd, pDown);
+}
+
+function calc() {
+  const down  = parseFloat(document.getElementById('sl-down').value)  / 100;
+  const up    = parseFloat(document.getElementById('sl-up').value)    / 100;
+  const prob  = parseFloat(document.getElementById('sl-prob').value)  / 100;
+  const f     = parseFloat(document.getElementById('sl-f').value)     / 100;
+  const T     = parseInt(document.getElementById('sl-years').value);
+  const pDown = 1 - prob;
+
+  document.getElementById('val-down').textContent  = `−${Math.round(down*100)}%`;
+  document.getElementById('val-up').textContent    = `+${Math.round(up*100)}%`;
+  document.getElementById('val-prob').textContent  = `${Math.round(prob*100)}%`;
+  document.getElementById('val-f').textContent     = `${Math.round(f*100)}%`;
+  document.getElementById('val-years').textContent = T;
+
+  const kelly = prob / down - pDown / up;
+  const kellyClamp = Math.max(0, Math.min(kelly, 2));
+
+  document.getElementById('k-fraction').textContent = kelly <= 0
+    ? 'No edge'
+    : `${(Math.min(kelly, 1) * 100).toFixed(1)}%${kelly > 1 ? ' (full Kelly > 100%)' : ''}`;
+
+  const arithAtF  = prob * (f * up) + pDown * (-f * down);
+  const geoFatF   = geoFactorAt(f, prob, up, pDown, down);
+  const geoRetAtF = geoFatF - 1;
+  const dragAtF   = arithAtF - geoRetAtF;
+
+  const geoFKelly   = geoFactorAt(Math.max(0, kelly), prob, up, pDown, down);
+  const geoRetKelly = geoFKelly - 1;
+  const arithKelly  = prob * (kelly * up) + pDown * (-kelly * down);
+  const dragKelly   = arithKelly - geoRetKelly;
+
+  const arithFull = prob * up + pDown * (-down);
+
+  document.getElementById('k-arith').textContent      = (arithAtF * 100).toFixed(2) + '% / yr';
+  document.getElementById('k-geo').textContent        = (geoRetAtF * 100).toFixed(2) + '% / yr';
+  document.getElementById('k-drag').textContent       = (dragAtF * 100).toFixed(2) + '% / yr';
+  document.getElementById('k-drag-kelly').textContent = (dragKelly * 100).toFixed(2) + '% / yr';
+
+  const ensTerminal   = 1000 * Math.pow(1 + arithFull, T);
+  const youTerminal   = 1000 * Math.pow(geoFatF, T);
+  const kellyTerminal = 1000 * Math.pow(geoFKelly, T);
+
+  document.getElementById('m-ens').textContent   = fmt$(ensTerminal);
+  document.getElementById('m-you').textContent   = fmt$(youTerminal);
+  document.getElementById('m-kelly').textContent = fmt$(kellyTerminal);
+
+  const warnBox = document.getElementById('warn-box');
+  if (kelly <= 0) {
+    warnBox.style.display = 'block';
+    warnBox.textContent = 'With these odds the simple average return is negative. No bet size produces positive geometric growth.';
+  } else if (f > kelly) {
+    warnBox.style.display = 'block';
+    warnBox.textContent = `You are betting ${(f*100).toFixed(0)}%, above the Kelly optimal of ${(kelly*100).toFixed(1)}%. Over-betting increases vol drag and reduces your geometric return — even though each year has positive expected value.`;
+  } else {
+    warnBox.style.display = 'none';
+  }
+
+  const labels  = Array.from({length: T+1}, (_,i) => i === 0 ? 'Start' : `Yr ${i}`);
+  const ensData = labels.map((_,i) => parseFloat((1000 * Math.pow(1 + arithFull, i)).toFixed(2)));
+  const youData = labels.map((_,i) => parseFloat((1000 * Math.pow(geoFatF, i)).toFixed(2)));
+  const kelData = labels.map((_,i) => parseFloat((1000 * Math.pow(geoFKelly, i)).toFixed(2)));
+
+  if (chart1) chart1.destroy();
+  chart1 = new Chart(document.getElementById('chart1'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Simple avg path', data: ensData, borderColor: '#2b5cc5', borderWidth: 2, pointRadius: 2, fill: false, tension: 0.3, borderDash: [5,3] },
+        { label: 'Your bet size',   data: youData, borderColor: '#c23b22', borderWidth: 2, pointRadius: 2, fill: false, tension: 0.3 },
+        { label: 'Kelly optimal',   data: kelData, borderColor: '#1a7a4a', borderWidth: 2, pointRadius: 2, fill: false, tension: 0.3 },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${fmt$(ctx.parsed.y)}` } }
+      },
+      scales: {
+        y: { ticks: { callback: v => fmt$(v), color: '#9b9890', font: { family: 'DM Mono', size: 11 } }, grid: { color: 'rgba(0,0,0,0.05)' } },
+        x: { ticks: { color: '#9b9890', autoSkip: true, maxRotation: 0, font: { family: 'DM Sans', size: 11 } }, grid: { display: false } }
+      }
+    }
+  });
+
+  const fSteps = Array.from({length: 41}, (_,i) => i * 5);
+  const geoByF = fSteps.map(fp => {
+    const ff = fp / 100;
+    const gf = geoFactorAt(ff, prob, up, pDown, down);
+    return gf > 0 ? parseFloat(((gf - 1) * 100).toFixed(3)) : null;
+  });
+  const fRounded = Math.round(f * 100);
+  const kRounded = Math.round(Math.max(0, kelly) * 100);
+
+  if (chart2) chart2.destroy();
+  chart2 = new Chart(document.getElementById('chart2'), {
+    type: 'bar',
+    data: {
+      labels: fSteps.map(fp => fp + '%'),
+      datasets: [{
+        label: 'Geometric return',
+        data: geoByF,
+        backgroundColor: fSteps.map(fp => {
+          if (fp === fRounded) return '#c23b22';
+          if (Math.abs(fp - kRounded) <= 2 && fp === kRounded) return '#1a7a4a';
+          return 'rgba(43,92,197,0.2)';
+        }),
+        borderRadius: 2,
+        borderSkipped: false
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => `Geometric return: ${ctx.parsed.y !== null ? ctx.parsed.y.toFixed(2) : 'N/A'}% / yr` } }
+      },
+      scales: {
+        x: { ticks: { color: '#9b9890', autoSkip: true, maxRotation: 45, font: { family: 'DM Mono', size: 10 } }, grid: { display: false } },
+        y: { ticks: { callback: v => v.toFixed(1) + '%', color: '#9b9890', font: { family: 'DM Mono', size: 11 } }, grid: { color: 'rgba(0,0,0,0.05)' } }
+      }
+    }
+  });
+
+  if (chart3) chart3.destroy();
+  chart3 = new Chart(document.getElementById('chart3'), {
+    type: 'bar',
+    data: {
+      labels: [
+        `Bad year: −${Math.round(down*100)}%  (${Math.round(pDown*100)}% chance)`,
+        `Good year: +${Math.round(up*100)}%  (${Math.round(prob*100)}% chance)`
+      ],
+      datasets: [{
+        data: [pDown * 100, prob * 100],
+        backgroundColor: ['#c23b22', '#2b5cc5'],
+        borderRadius: 4,
+        borderSkipped: false
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => `${ctx.parsed.x.toFixed(1)}% probability` } }
+      },
+      scales: {
+        x: { max: 100, ticks: { callback: v => v + '%', color: '#9b9890', font: { family: 'DM Mono', size: 11 } }, grid: { color: 'rgba(0,0,0,0.05)' } },
+        y: { ticks: { color: '#6b6760', font: { family: 'DM Sans', size: 12 } }, grid: { display: false } }
+      }
+    }
+  });
+}
+
+['sl-down','sl-up','sl-prob','sl-f','sl-years'].forEach(id => {
+  document.getElementById(id).addEventListener('input', calc);
+});
+calc();
+</script>
+</body>
+</html>
